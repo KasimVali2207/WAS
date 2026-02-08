@@ -3,7 +3,7 @@
 ## Executive Summary
 This project contains a complete **"Zero to Production" Ansible Automation Suite** for **IBM WebSphere ND**.
 
-It automates the entire **Enterprise Topology** setup as used in major banks and corporations.
+It automates the entire **Enterprise Topology** setup as used  corporations.
 
 **What it builds automatically:**
 1.  **Deployment Manager (Dmgr01)**
