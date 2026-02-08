@@ -1,0 +1,42 @@
+# Jython script to create DataSource in WAS ND (Cluster Scope)
+
+# Get the JDBC Provider
+provider = AdminConfig.getid('/ServerCluster:{{ cluster_name }}/JDBCProvider:{{ jdbc_provider_name }}/')
+if provider == "":
+    print "Error: JDBC Provider '{{ jdbc_provider_name }}' not found in Cluster '{{ cluster_name }}'!"
+    sys.exit(1)
+
+# Check if DataSource exists
+existing = AdminConfig.getid('/ServerCluster:{{ cluster_name }}/JDBCProvider:{{ jdbc_provider_name }}/DataSource:{{ datasource_name }}/')
+
+if existing == "":
+    print "Creating DataSource '{{ datasource_name }}'..."
+    dataSource = AdminConfig.create('DataSource', provider, [
+        ['name', '{{ datasource_name }}'],
+        ['jndiName', '{{ datasource_jndi }}'],
+        ['description', 'PostgreSQL DataSource for {{ target_app_name | default(app_name) }}'],
+        ['statementCacheSize', 10]
+    ])
+
+    # Set DataSource properties
+    propertySet = AdminConfig.create('J2EEResourcePropertySet', dataSource, [])
+
+    # Helper function
+    def addProp(name, value, type='java.lang.String'):
+        AdminConfig.create('J2EEResourceProperty', propertySet, [['name', name], ['value', value], ['type', type]])
+
+    addProp('databaseName', '{{ db_name }}')
+    addProp('serverName', '{{ db_host }}')
+    addProp('portNumber', '{{ db_port }}', 'java.lang.Integer')
+    addProp('user', '{{ db_user }}')
+    addProp('password', '{{ db_password }}')
+
+    # Connection pool settings
+    connectionPool = AdminConfig.showAttribute(dataSource, 'connectionPool')
+    AdminConfig.modify(connectionPool, [['maxConnections', 20], ['minConnections', 5]])
+
+    print "DataSource created: " + dataSource
+    AdminConfig.save()
+    print "Configuration saved."
+else:
+    print "DataSource '{{ datasource_name }}' already exists."

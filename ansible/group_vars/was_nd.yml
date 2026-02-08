@@ -1,0 +1,74 @@
+# WebSphere Application Server Network Deployment (WAS ND) Configuration
+
+# WAS ND Installation (Windows)
+was_nd_version: "9.0.5"
+iim_install_dir: "C:/Program Files/IBM/InstallationManager"
+was_install_dir: "C:/IBM/WebSphere/AppServer"
+
+# Deployment Manager (Dmgr) Configuration
+dmgr_profile_name: "Dmgr01"
+dmgr_node_name: "CellManager01"
+soap_port: 8879  # SOAP connector port for federation
+
+# Application Server Profile Configuration
+was_profile_name: "Custom01"
+was_cell_name: "Cell01"
+was_node_name: "Node01"
+was_server_name: "server1"
+cluster_name: "MyCluster"
+
+# Dmgr Configuration
+dmgr_profile_name: "Dmgr01"
+dmgr_node_name: "DmgrNode01"
+dmgr_port: 8879
+
+# WAS Admin Console
+was_admin_user: "wasadmin"
+was_admin_password: "Was@1234"
+was_admin_port: 9060
+was_admin_secure_port: 9043
+
+# Application Server Ports
+was_http_port: 9080
+was_https_port: 9443
+
+# Application Configuration
+# Application Configuration (Commented out to allow dynamic derivation from WAR file)
+# app_name: "employee-management"
+# app_war_name: "employee-management.war"
+# app_context_root: "/employee-management"
+# app_source_dir: "{{ playbook_dir }}/.."
+# local_war_path: ""  # Set this to path of local WAR file to skip build (e.g., "/path/to/app.war")
+# remote_war_dest: "/tmp/{{ app_war_name }}"
+
+# Database Configuration
+# Using H2 embedded database (no external database required)
+db_type: "h2"  # Options: h2, postgresql, oracle, mysql
+db_name: "employeedb"
+db_user: "sa"
+db_password: ""
+db_host: "localhost"
+db_port: 5432
+
+# JDBC Provider Configuration
+jdbc_provider_name: "PostgreSQL JDBC Provider"
+jdbc_driver_path: "/opt/IBM/WebSphere/AppServer/lib/postgresql-42.7.1.jar"
+
+# DataSource Configuration
+datasource_name: "EmployeeDS"
+datasource_jndi: "jdbc/employeeDS"
+
+# PostgreSQL Configuration
+postgresql_version: "14"
+postgresql_packages:
+  - postgresql14-server
+  - postgresql14-contrib
+  - python3-psycopg2
+
+# Java Configuration
+java_version: "8"
+java_package: "java-1.8.0-openjdk-devel"
+
+# Build Configuration
+maven_version: "3.8.8"
+maven_home: "/opt/maven"

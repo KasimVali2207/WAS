@@ -1,0 +1,143 @@
+---
+- name: Setup Enterprise WebSphere Topology (Dmgr + Node + Cluster)
+  hosts: was_nd
+  gather_facts: no
+  connection: local
+
+  vars:
+    dmgr_profile_path: "{{ was_install_dir }}/profiles/{{ dmgr_profile_name }}"
+    node_profile_path: "{{ was_install_dir }}/profiles/{{ was_profile_name }}"
+
+  tasks:
+    - name: Start Setup
+      debug:
+        msg: "WebSphere ND - Enterprise Topology Setup"
+
+    # ==============================================================================
+    # PHASE 1: DEPLOYMENT MANAGER (DMGR)
+    # ==============================================================================
+    - name: Check if Dmgr Profile exists
+      stat:
+        path: "{{ dmgr_profile_path }}"
+      register: dmgr_check
+
+    - name: Create Dmgr Profile (Dmgr01)
+      command: >
+        {{ was_install_dir }}/bin/manageprofiles.bat -create
+        -profileName {{ dmgr_profile_name }}
+        -templatePath "{{ was_install_dir }}/profileTemplates/management"
+        -cellName {{ was_cell_name }}
+        -nodeName {{ dmgr_node_name }}
+        -serverName dmgr
+        -isDefault
+      when: not dmgr_check.stat.exists
+      register: dmgr_create
+
+    - name: Display Dmgr Creation Status
+      debug:
+        msg: "Dmgr Profile Created: {{ dmgr_profile_name }}"
+      when: dmgr_create.changed
+
+    - name: Check if Dmgr is running
+      shell: |
+        "{{ was_install_dir }}/bin/serverStatus.bat" dmgr -profileName {{ dmgr_profile_name }}
+      register: dmgr_status
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Start Dmgr
+      shell: |
+        "{{ was_install_dir }}/bin/startManager.bat" -profileName {{ dmgr_profile_name }}
+      when: "'STARTED' not in dmgr_status.stdout"
+      register: dmgr_start
+
+    - name: Wait for Dmgr to be ready
+      pause:
+        seconds: 20
+      when: dmgr_start.changed
+
+    # ==============================================================================
+    # PHASE 2: CUSTOM NODE (Managed Node)
+    # ==============================================================================
+    - name: Check if Custom Node Profile exists
+      stat:
+        path: "{{ node_profile_path }}"
+      register: node_check
+
+    - name: Create Custom Node Profile (Custom01)
+      command: >
+        {{ was_install_dir }}/bin/manageprofiles.bat -create
+        -profileName {{ was_profile_name }}
+        -templatePath "{{ was_install_dir }}/profileTemplates/managed"
+        -nodeName {{ was_node_name }}
+        -cellName {{ was_cell_name }}
+      when: not node_check.stat.exists
+      register: node_create
+
+    - name: Display Node Creation Status
+      debug:
+        msg: "Custom Node Profile Created: {{ was_profile_name }}"
+      when: node_create.changed
+
+    # ==============================================================================
+    # PHASE 3: FEDERATE NODE (addNode)
+    # ==============================================================================
+    - name: Check if Node is Federated
+      stat:
+        path: "{{ node_profile_path }}/config/cells/{{ was_cell_name }}/nodes/{{ was_node_name }}/serverindex.xml"
+      register: federation_check
+
+    - name: Federate Node to Dmgr
+      shell: |
+        "{{ node_profile_path }}/bin/addNode.bat" localhost {{ dmgr_port }} -username {{ was_admin_user }} -password {{ was_admin_password }}
+      when: not federation_check.stat.exists
+      register: federation_result
+
+    - name: Display Federation Status
+      debug:
+        msg: "Node {{ was_node_name }} Federated to Dmgr"
+      when: federation_result.changed
+
+    - name: Check if Node Agent is running
+      shell: |
+        "{{ was_install_dir }}/bin/serverStatus.bat" nodeagent -profileName {{ was_profile_name }}
+      register: nodeagent_status
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Start Node Agent
+      shell: |
+        "{{ node_profile_path }}/bin/startNode.bat"
+      when: "'STARTED' not in nodeagent_status.stdout"
+      register: nodeagent_start
+
+    # ==============================================================================
+    # PHASE 4: CREATE CLUSTER
+    # ==============================================================================
+    - name: Create Cluster Script
+      template:
+        src: templates/create_cluster.py.j2
+        dest: /tmp/create_cluster.py
+
+    - name: Execute Cluster Creation
+      shell: |
+        "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/create_cluster.py
+      register: cluster_result
+      ignore_errors: yes
+      changed_when: "'Cluster created successfully' in cluster_result.stdout"
+
+    - name: Display Cluster Status
+      debug:
+        msg: "{{ cluster_result.stdout_lines }}"
+      when: cluster_result.changed
+
+    - name: Start Cluster
+      shell: |
+        "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -c "AdminControl.invoke(AdminControl.completeObjectName('type=Cluster,name={{ cluster_name }},*'), 'start')"
+      register: cluster_start_result
+      ignore_errors: yes
+      changed_when: false
+
+    - name: End Setup
+      debug:
+        msg: "Setup Complete"

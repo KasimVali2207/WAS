@@ -1,0 +1,71 @@
+---
+- name: Rollback WebSphere ND Deployment
+  hosts: was_nd
+  gather_facts: no
+  connection: local
+
+  vars:
+    target_app_name: "{{ app_name | default('myapp') }}"
+
+  tasks:
+    - name: Start Rollback
+      debug:
+        msg: "WebSphere ND - Rollback / Cleanup"
+
+    - name: Create Rollback Script
+      copy:
+        dest: /tmp/rollback_deployment.py
+        content: |
+          # Rollback Script
+          import sys
+          
+          appName = '{{ target_app_name }}'
+          dsName = '{{ datasource_name | default("EmployeeDS") }}'
+          providerName = '{{ jdbc_provider_name | default("PostgreSQL JDBC Provider") }}'
+          clusterName = '{{ cluster_name | default("MyCluster") }}'
+          
+          # 1. Uninstall App
+          print "--- Uninstalling Application ---"
+          if AdminApp.list().find(appName) != -1:
+              AdminApp.uninstall(appName)
+              print "Application '" + appName + "' uninstalled."
+          else:
+              print "Application '" + appName + "' not found."
+          
+          # 2. Remove DataSource
+          print "\n--- Removing DataSource ---"
+          # Scope: Cluster
+          clusterId = AdminConfig.getid('/ServerCluster:' + clusterName + '/')
+          dsId = AdminConfig.getid('/ServerCluster:' + clusterName + '/JDBCProvider:' + providerName + '/DataSource:' + dsName + '/')
+          
+          if dsId:
+              AdminConfig.remove(dsId)
+              print "DataSource '" + dsName + "' removed."
+          else:
+              print "DataSource '" + dsName + "' not found."
+          
+          # 3. Remove JDBC Provider (Optional - maybe shared?)
+          # Uncomment if you want strict cleanup
+          # providerId = AdminConfig.getid('/ServerCluster:' + clusterName + '/JDBCProvider:' + providerName + '/')
+          # if providerId:
+          #     AdminConfig.remove(providerId)
+          #     print "JDBC Provider '" + providerName + "' removed."
+
+          AdminConfig.save()
+          print "\nSyncing nodes..."
+          AdminNodeManagement.syncActiveNodes()
+          print "Rollback Complete."
+
+    - name: Execute Rollback
+      shell: |
+        "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/rollback_deployment.py
+      register: rollback_result
+      ignore_errors: yes
+
+    - name: Display Rollback Result
+      debug:
+        msg: "{{ rollback_result.stdout_lines }}"
+
+    - name: End Rollback
+      debug:
+        msg: "Rollback Complete"

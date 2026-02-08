@@ -1,0 +1,25 @@
+# Jython script to create Cluster in WAS ND
+
+clusterName = '{{ cluster_name }}'
+nodeName = '{{ was_node_name }}'
+memberName = '{{ was_server_name }}'
+
+# Check if cluster exists
+clusterId = AdminConfig.getid('/ServerCluster:' + clusterName + '/')
+
+if clusterId == "":
+    print "Creating Cluster '" + clusterName + "' with member '" + memberName + "' on node '" + nodeName + "'..."
+    # Helper to create cluster with first member
+    AdminTask.createCluster(['-clusterConfig', '[-clusterName ' + clusterName + ' -preferLocal true]'])
+    
+    # Create first member
+    AdminTask.createClusterMember(['-clusterName', clusterName, '-memberConfig', '[-memberNode ' + nodeName + ' -memberName ' + memberName + ']'])
+    
+    print "Cluster created successfully."
+    AdminConfig.save()
+    
+    # Sync
+    print "Syncing nodes..."
+    AdminNodeManagement.syncActiveNodes()
+else:
+    print "Cluster '" + clusterName + "' already exists."

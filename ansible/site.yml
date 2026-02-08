@@ -1,0 +1,15 @@
+---
+# Master Playbook for WebSphere ND Full Stack Deployment
+# Usage: ansible-playbook site.yml -e "war_file=..."
+
+# 1. Setup Infrastructure (Profile, Server)
+- import_playbook: setup.yml
+
+# 2. Configure Database (JDBC, DataSource) - Only runs if db_type is postgresql
+- import_playbook: configure_db.yml
+
+# 4. Deploy Application
+- import_playbook: deploy.yml
+
+# 5. Verify Deployment (Health Check)
+- import_playbook: verify.yml

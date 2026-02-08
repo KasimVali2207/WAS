@@ -1,0 +1,148 @@
+---
+# Dynamic WebSphere ND Deployment Playbook
+# Usage: ansible-playbook deploy.yml -e "war_file=/path/to/application.war"
+
+- name: Deploy WAR to WebSphere ND
+  hosts: was_nd
+  gather_facts: no
+  connection: local
+  
+  vars:
+    # Default variables (can be overridden via -e flag)
+    # Logic: CLI args > group_vars > defaults
+    # 1. Identify WAR file
+    target_war: "{{ war_file | default(local_war_path) | default('') }}"
+
+    # 2. Identify App Name (use 'app_name' from group_vars if set, else derive from WAR)
+    target_app_name: "{{ app_name | default(target_war | basename | regex_replace('\\.war$', '')) }}"
+
+    # 3. Identify Context Root (CLI 'context_root' > group_vars 'app_context_root' > default)
+    target_context_root: "{{ context_root | default(app_context_root) | default('/' + target_app_name) }}"
+  
+  tasks:
+    - name: Start Deployment
+      debug:
+        msg: "WebSphere ND - Automated Deployment"
+    
+    - name: Display deployment info
+      debug:
+        msg:
+          - "Application: {{ target_app_name }}"
+          - "WAR File: {{ target_war }}"
+          - "Context Root: {{ target_context_root }}"
+          - "Target Cluster: {{ cluster_name }}"
+          - "Cell Name: {{ was_cell_name }}"
+
+    - name: Convert WAR path to Windows format (Generic)
+      set_fact:
+        # Converts /mnt/c/Users/... to C:\Users\... and handles other drives like /mnt/d/ -> D:\
+        war_file_windows: "{{ target_war | regex_replace('^/mnt/([a-z])/', '\\1:/') | regex_replace('/', '\\\\') | upper }}"
+    
+    - name: Verify WAR file exists
+      stat:
+        path: "{{ target_war }}"
+      register: war_check
+    
+    - name: Fail if WAR file not found
+      fail:
+        msg: "WAR file not found: {{ target_war }}"
+      when: not war_check.stat.exists
+    
+    - name: Display WAR file info
+      debug:
+        msg: "WAR file found ({{ (war_check.stat.size / 1024 / 1024) | round(2) }} MB) -> {{ war_file_windows }}"
+    
+    - name: Create Jython deployment script
+      copy:
+        dest: "/tmp/deploy_{{ target_app_name }}.py"
+        content: |
+          # WebSphere Deployment Script (Auto-generated)
+          import sys
+          
+          appName = "{{ target_app_name }}"
+          warFile = "{{ war_file_windows }}"
+          contextRoot = "{{ target_context_root }}"
+          clusterName = "{{ cluster_name }}"
+          cellName = "{{ was_cell_name }}"
+          
+          print "Deploying: " + appName
+          print "WAR File: " + warFile
+          print "Context Root: " + contextRoot
+          print "Target Cluster: " + clusterName
+          
+          # Check if application exists
+          appExists = AdminApp.list().find(appName) != -1
+          
+          if appExists:
+              print "Uninstalling existing application..."
+              AdminApp.uninstall(appName)
+              AdminConfig.save()
+              print "Synchronizing nodes..."
+              AdminNodeManagement.syncActiveNodes()
+          
+          # Install application to CLUSTER
+          print "Installing application to cluster..."
+          options = [
+              '-appname', appName,
+              '-contextroot', contextRoot,
+              '-MapModulesToServers', [['.*', '.*', 'WebSphere:cell=' + cellName + ',cluster=' + clusterName]],
+              '-MapWebModToVH', [['.*', '.*', 'default_host']]
+          ]
+          
+          AdminApp.install(warFile, options)
+          AdminConfig.save()
+          
+          print "Synchronizing nodes..."
+          AdminNodeManagement.syncActiveNodes()
+          
+          print "Deployment completed successfully!"
+    
+    - name: Deploy application using wsadmin
+      shell: |
+        cmd.exe /c "{{ was_install_dir }}\\bin\\wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/deploy_{{ target_app_name }}.py
+      register: deploy_result
+      ignore_errors: yes
+      changed_when: "'Deployment completed successfully' in deploy_result.stdout"
+    
+    - name: Display deployment output
+      debug:
+        msg: "{{ deploy_result.stdout_lines }}"
+      when: deploy_result.stdout_lines is defined
+    
+    - name: Check deployment status
+      debug:
+        msg: "{{ 'Deployment successful' if deploy_result.rc == 0 else 'Deployment failed - check output above' }}"
+    
+    - name: Wait for application
+      pause:
+        seconds: 10
+      when: deploy_result.rc == 0
+    
+    - name: Verify application is accessible
+      uri:
+        url: "http://localhost:{{ was_http_port }}{{ target_context_root }}"
+        status_code: 200
+        timeout: 5
+      register: app_check
+      retries: 6
+      delay: 10
+      ignore_errors: yes
+      when: deploy_result.rc == 0
+    
+    - name: Deployment Complete
+      debug:
+        msg: "Deployment Complete!"
+      when: deploy_result.rc == 0
+    
+    - name: Display access information
+      debug:
+        msg:
+          - "Application URL: http://localhost:{{ was_http_port }}{{ target_context_root }}"
+          - "Admin Console: http://localhost:{{ was_admin_port }}/ibm/console"
+          - "Status: {{ 'Running' if (app_check is defined and app_check.status == 200) else 'Deployed (may need 30-60s to start)' }}"
+      when: deploy_result.rc == 0
+
+    - name: Fail if deployment failed
+      fail:
+        msg: "Deployment failed. Check wsadmin output above."
+      when: deploy_result.rc != 0

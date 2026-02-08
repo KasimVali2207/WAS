@@ -1,0 +1,62 @@
+---
+- name: Verify WebSphere ND Deployment
+  hosts: was_nd
+  gather_facts: no
+  connection: local
+
+  vars:
+    # Defaults
+    target_app_name: "{{ app_name | default('myapp') }}"
+    was_server_name: "server1"
+
+  tasks:
+    - name: Start Health Check
+      debug:
+        msg: "WebSphere ND - Health Check"
+
+    - name: Create Verification Script
+      copy:
+        dest: /tmp/verify_deployment.py
+        content: |
+          # Verification Script
+          import sys
+          
+          appName = '{{ target_app_name }}'
+          serverName = '{{ was_server_name }}'
+          dsName = '{{ datasource_name | default("EmployeeDS") }}'
+          
+          print "--- Application Status ---"
+          appMBean = AdminControl.queryNames('type=Application,name=' + appName + ',*')
+          if appMBean:
+              print "Application '" + appName + "' is RUNNING."
+          else:
+              print "Application '" + appName + "' is NOT running."
+          
+          print "\n--- DataSource Status ---"
+          # Find DataSource MBean on the server
+          dsMBean = AdminControl.queryNames('type=DataSource,name=' + dsName + ',process=' + serverName + ',*')
+          
+          if dsMBean:
+              try:
+                  result = AdminControl.testConnection(dsMBean)
+                  print "Connection Test: SUCCESS"
+              except:
+                  print "Connection Test: FAILED"
+                  print sys.exc_info()
+          else:
+              print "DataSource MBean not found (Server '" + serverName + "' might be stopped)."
+
+    - name: Run Verification
+      shell: |
+        "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/verify_deployment.py
+      register: verify_result
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Display Verification Result
+      debug:
+        msg: "{{ verify_result.stdout_lines }}"
+
+    - name: End Health Check
+      debug:
+        msg: "Health Check Complete"

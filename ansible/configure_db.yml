@@ -1,0 +1,106 @@
+---
+- name: Configure WebSphere Database Resources
+  hosts: was_nd
+  gather_facts: no
+  connection: local
+
+  tasks:
+    - name: Start Database Config
+      debug:
+        msg: "WebSphere ND - Database Configuration"
+
+    - name: Check Database Type
+      debug:
+        msg: "Database Type: {{ db_type | default('h2') }}"
+
+    # --- PostgreSQL Configuration ---
+    - name: PostgreSQL Configuration Block
+      block:
+        - name: Ensure JDBC Driver directory exists
+          file:
+            path: "{{ jdbc_driver_path | dirname }}"
+            state: directory
+            mode: '0755'
+
+        - name: Download PostgreSQL JDBC driver
+          get_url:
+            url: "https://jdbc.postgresql.org/download/postgresql-42.7.1.jar"
+            dest: "{{ jdbc_driver_path }}"
+            mode: '0644'
+          ignore_errors: yes
+
+        - name: Create JDBC Provider Script
+          template:
+            src: templates/create_jdbc_provider.py.j2
+            dest: /tmp/create_jdbc_provider.py
+
+        - name: Create DataSource Script
+          template:
+            src: templates/create_datasource.py.j2
+            dest: /tmp/create_datasource.py
+
+        - name: Execute JDBC Provider Creation
+          shell: |
+            "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/create_jdbc_provider.py
+          register: jdbc_result
+          ignore_errors: yes
+          changed_when: "'JDBC Provider created' in jdbc_result.stdout"
+
+        - name: Execute DataSource Creation
+          shell: |
+            "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/create_datasource.py
+          register: ds_result
+          ignore_errors: yes
+          changed_when: "'DataSource created' in ds_result.stdout"
+
+      when: db_type is defined and db_type == 'postgresql'
+
+    # --- Oracle Configuration ---
+    - name: Oracle Configuration Block
+      block:
+        - name: Ensure JDBC Driver directory exists
+          file:
+            path: "{{ jdbc_driver_path | dirname }}"
+            state: directory
+            mode: '0755'
+
+        - name: Check if Oracle Driver exists at specified path
+          stat:
+            path: "{{ jdbc_driver_path }}"
+          register: oracle_driver_check
+          changed_when: false
+
+        - name: Fail if Oracle Driver missing
+          fail:
+             msg: "Oracle JDBC Driver not found at {{ jdbc_driver_path }}. Please provide valid path."
+          when: not oracle_driver_check.stat.exists
+
+        - name: Create Oracle JDBC Provider Script
+          template:
+            src: templates/create_jdbc_provider_oracle.py.j2
+            dest: /tmp/create_jdbc_provider_oracle.py
+
+        - name: Create Oracle DataSource Script
+          template:
+            src: templates/create_datasource_oracle.py.j2
+            dest: /tmp/create_datasource_oracle.py
+
+        - name: Execute Oracle JDBC Provider Creation
+          shell: |
+            "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/create_jdbc_provider_oracle.py
+          register: jdbc_result_oracle
+          ignore_errors: yes
+          changed_when: "'JDBC Provider created' in jdbc_result_oracle.stdout"
+
+        - name: Execute Oracle DataSource Creation
+          shell: |
+            "{{ was_install_dir }}/bin/wsadmin.bat" -lang jython -user {{ was_admin_user }} -password {{ was_admin_password }} -f /tmp/create_datasource_oracle.py
+          register: ds_result_oracle
+          ignore_errors: yes
+          changed_when: "'DataSource created' in ds_result_oracle.stdout"
+
+      when: db_type is defined and db_type == 'oracle'
+
+    - name: End Database Config
+      debug:
+        msg: "Database Configuration Complete"

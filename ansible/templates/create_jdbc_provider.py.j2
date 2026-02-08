@@ -1,0 +1,24 @@
+# Jython script to create JDBC Provider in WAS ND (Cluster Scope)
+
+# Get the Cluster
+scope = AdminConfig.getid('/ServerCluster:{{ cluster_name }}/')
+if scope == "":
+    print "Error: Cluster '{{ cluster_name }}' not found!"
+    sys.exit(1)
+
+# Check if JDBC Provider already exists
+existing = AdminConfig.getid('/ServerCluster:{{ cluster_name }}/JDBCProvider:{{ jdbc_provider_name }}/')
+
+if existing == "":
+    print "Creating JDBC Provider for Cluster '{{ cluster_name }}'..."
+    jdbcProvider = AdminConfig.create('JDBCProvider', scope, [
+        ['name', '{{ jdbc_provider_name }}'],
+        ['implementationClassName', 'org.postgresql.ds.PGConnectionPoolDataSource'],
+        ['classpath', '{{ jdbc_driver_path }}'],
+        ['description', 'PostgreSQL JDBC Provider for {{ target_app_name | default(app_name) }}']
+    ])
+    print "JDBC Provider created: " + jdbcProvider
+    AdminConfig.save()
+    print "Configuration saved."
+else:
+    print "JDBC Provider '{{ jdbc_provider_name }}' already exists."

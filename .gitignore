@@ -1,0 +1,33 @@
+# Maven
+target/
+*.class
+*.jar
+!postgresql-*.jar
+*.war
+*.ear
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Ansible
+ansible/*.retry
+ansible/.vault_pass
+ansible/ansible.log
+
+# Backup files
+*.backup
+*.bak
+*~

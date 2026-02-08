@@ -1,0 +1,25 @@
+# Ansible Inventory for Employee Management System Deployment
+
+[was_nd]
+# Local Windows machine - WAS ND on Windows accessed from WSL
+localhost ansible_connection=local
+
+[was_nd:vars]
+# Use WSL Python for Ansible
+ansible_python_interpreter=/usr/bin/python3
+# Windows paths are accessible from WSL via /mnt/c/
+# WAS commands will be executed via cmd.exe or powershell.exe
+
+[database_servers]
+# If database is on a separate server, add it here
+# Otherwise, it will be installed on the same server as WebSphere
+localhost ansible_connection=local
+
+[database_servers:vars]
+ansible_python_interpreter=/usr/bin/python3
+ansible_become=yes
+ansible_become_method=sudo
+
+[all:vars]
+# Common variables
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'
